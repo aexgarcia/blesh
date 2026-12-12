@@ -12,6 +12,7 @@ import { fieldErrorsFrom, type FormState } from "@/shared/forms/form-state";
 
 import type { CartQuote, WebRequestReceipt } from "../contracts";
 import { quoteStorefrontCart } from "../server";
+import { consumeNewRequest, consumeRequestAttempt } from "./request-rate-limit";
 import { quoteLinesSchema, requestFormSchema } from "./storefront-schemas";
 
 /**
@@ -21,10 +22,6 @@ import { quoteLinesSchema, requestFormSchema } from "./storefront-schemas";
 
 /** Límites iniciales (configurables en código; observar falsos positivos tras el lanzamiento). */
 const QUOTE_RULES: RateRule[] = [{ scope: "store.quote", limit: 120, windowSeconds: 600 }];
-const REQUEST_RULES: RateRule[] = [
-  { scope: "store.request", limit: 6, windowSeconds: 600 },
-  { scope: "store.request.day", limit: 30, windowSeconds: 86_400 },
-];
 
 /**
  * Identifica al cliente por la IP que informa la plataforma (Vercel fija `x-forwarded-for`).
@@ -74,6 +71,9 @@ export async function submitRequestAction(_prev: RequestFormState, formData: For
   const subject = await clientSubject();
   let result: Awaited<ReturnType<typeof submitConfiguredStorefrontRequest>>;
   try {
+    if (!(await consumeRequestAttempt(getDb(), subject))) {
+      return { status: "error", code: "RATE_LIMITED", message: "Demasiados intentos seguidos. Espera unos minutos e inténtalo de nuevo." };
+    }
     result = await submitConfiguredStorefrontRequest(
     {
       lines: d.lines,
@@ -85,7 +85,7 @@ export async function submitRequestAction(_prev: RequestFormState, formData: For
       creationKey: d.creationKey,
       couponCode: d.couponCode || null,
     },
-    { consumeRateLimit: () => consumeRateLimit(getDb(), subject, REQUEST_RULES) },
+    { consumeRateLimit: () => consumeNewRequest(getDb(), subject) },
     );
   } catch {
     const requestId = reportPublicFailure("store.request");

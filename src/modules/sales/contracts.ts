@@ -203,12 +203,12 @@ export const MAX_UNITS_PER_LINE = 10;
 /**
  * Condiciones que la persona acepta al registrar una solicitud web. Versionadas: la versión
  * aceptada queda en el evento `order.requested`. Resumen fiel de las reglas aprobadas
- * (SDD 5.1, políticas en borrador); NO son las políticas finales del negocio.
- * `status: "draft"` impide habilitar solicitudes en producción hasta su revisión.
+ * (SDD 5.1), aprobado por el negocio el 2026-12-12. Si cambia el texto, cambia `version`.
+ * `status: "draft"` deshabilita las solicitudes en producción.
  */
 export const REQUEST_TERMS = {
-  version: "2026-11-23-borrador",
-  status: "draft" as "draft" | "final",
+  version: "2026-12-12",
+  status: "final" as "draft" | "final",
   points: [
     "Registrar esta solicitud o abrir WhatsApp no confirma la compra, el pago ni la reserva de las prendas.",
     "BLESH te contactará por WhatsApp para confirmar disponibilidad, forma y costo de entrega (recojo o envío) y modalidad de pago. Si algo cambia, te pediremos una nueva aceptación.",

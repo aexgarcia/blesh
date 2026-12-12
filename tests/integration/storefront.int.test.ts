@@ -11,6 +11,7 @@ import { consumeRateLimit } from "@/infrastructure/rate-limit/rate-limiter";
 import * as orders from "@/modules/sales/application/order-commands";
 import { quoteCart, submitWebRequest, type WebRequestInput } from "@/modules/sales/application/web-requests";
 import { REQUEST_TERMS } from "@/modules/sales/contracts";
+import { consumeNewRequest, consumeRequestAttempt } from "@/modules/sales/presentation/request-rate-limit";
 import { computePromotions } from "@/modules/sales/domain/promotions";
 import { buildSalesDeps } from "@/modules/sales/server";
 
@@ -384,5 +385,26 @@ describe("límite de tasa compartido", () => {
     const now = new Date();
     const results = await Promise.all(Array.from({ length: 12 }, () => consumeRateLimit(db, "client", rules, now)));
     expect(results.filter(Boolean)).toHaveLength(5);
+  });
+
+  it("solicitudes: limita por cliente y por tienda, y una IP bloqueada no gasta el cupo global", async () => {
+    const now = new Date("2026-12-12T15:00:00Z");
+    const burst = async (subject: string, times: number) => {
+      let ok = 0;
+      for (let i = 0; i < times; i++) if (await consumeNewRequest(db, subject, now)) ok++;
+      return ok;
+    };
+    expect(await burst("203.0.113.7", 40)).toBe(6);
+    let total = 6;
+    for (let i = 0; i < 40; i++) total += await burst(`198.51.100.${i}`, 6);
+    expect(total).toBe(200);
+  });
+
+  it("solicitudes: los reintentos también tienen un máximo", async () => {
+    const now = new Date("2026-12-12T15:00:00Z");
+    const results: boolean[] = [];
+    for (let i = 0; i < 31; i++) results.push(await consumeRequestAttempt(db, "203.0.113.7", now));
+    expect(results.filter(Boolean)).toHaveLength(30);
+    expect(results.at(-1)).toBe(false);
   });
 });

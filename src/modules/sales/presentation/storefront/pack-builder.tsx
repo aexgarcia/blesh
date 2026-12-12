@@ -9,14 +9,13 @@ import { formatPEN } from "@/shared/domain/money";
 import { Button } from "@/shared/ui/button";
 import { cn } from "@/shared/ui/cn";
 
+import { defaultPackColor, EMPTY_PACK_ROW, selectPackTier, type PackRow } from "../../domain/pack-selection";
 import { packTotalMinor, type PackPolicy } from "../../domain/promotions";
 import { useCart } from "./cart-context";
 import { PackOptions } from "./pack-options";
 
 type PackSize = { variantId: string; sku: string; sizeCode: string; sizeLabel: string; priceMinor: number; soldOut: boolean };
 export type PackColor = { code: string; productSlug: string; productTitle: string; colorLabel: string; label: string; swatchHex: string | null; image: { url: string; alt: string } | null; sizes: PackSize[] };
-
-type Row = { color: string | null; variantId: string | null };
 
 const tierLabel = (tiers: readonly [number, number, number]) => tiers.map((t, i) => `${i + 1} x S/${t / 100}`).join(" · ");
 
@@ -28,7 +27,7 @@ const tierLabel = (tiers: readonly [number, number, number]) => tiers.map((t, i)
 export function PackBuilder({ label, tierTotalsMinor, colors }: { label: string; tierTotalsMinor: readonly [number, number, number]; colors: PackColor[] }) {
   const cart = useCart();
   const multipleProducts = new Set(colors.map((c) => c.productSlug)).size > 1;
-  const [rows, setRows] = useState<Row[]>([{ color: colors[0]?.code ?? null, variantId: null }, { color: null, variantId: null }, { color: null, variantId: null }]);
+  const [rows, setRows] = useState<PackRow[]>(() => selectPackTier([EMPTY_PACK_ROW, EMPTY_PACK_ROW, EMPTY_PACK_ROW], 1, defaultPackColor(colors)));
   const [sizeNotice, setSizeNotice] = useState<string | null>(null);
   useEffect(() => {
     const onSize = (event: Event) => {
@@ -61,9 +60,14 @@ export function PackBuilder({ label, tierTotalsMinor, colors }: { label: string;
   const ready = n > 0 && chosen.every((r) => r.variantId);
   const colorOf = (code: string | null) => colors.find((c) => c.code === code) ?? null;
 
-  function update(index: number, patch: Partial<Row>) {
+  function update(index: number, patch: Partial<PackRow>) {
     setSizeNotice(null);
     setRows((current) => current.map((r, i) => (i === index ? { ...r, ...patch } : r)));
+  }
+
+  function selectTier(count: number) {
+    setSizeNotice(null);
+    setRows((current) => selectPackTier(current, count, defaultPackColor(colors)));
   }
 
   function addPack() {
@@ -91,14 +95,14 @@ export function PackBuilder({ label, tierTotalsMinor, colors }: { label: string;
       </div>
 
       <div className="flex min-w-0 flex-col gap-[18px] rounded-card border border-line bg-surface p-5 sm:p-7">
-        <div className="grid grid-cols-3 gap-2" aria-hidden>
+        <div className="grid grid-cols-3 gap-2" role="group" aria-label="Cantidad de prendas del pack">
           {tierTotalsMinor.map((t, i) => (
-            <div key={t} className={cn("rounded-[10px] border border-line p-3 text-center transition-colors", n === i + 1 && "border-ink bg-ink text-white")}>
+            <button key={i} type="button" aria-pressed={n === i + 1} onClick={() => selectTier(i + 1)} className={cn("cursor-pointer rounded-[10px] border border-line p-3 text-center transition-colors hover:border-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink", n === i + 1 && "border-ink bg-ink text-white")}>
               <b className="block text-[18px] font-black tracking-[-0.02em]">S/{t / 100}</b>
               <span className={cn("text-[10px] font-bold uppercase tracking-[0.04em]", n === i + 1 ? "text-white/70" : "text-muted")}>
                 {i + 1} {i === 0 ? "prenda" : "prendas"}
               </span>
-            </div>
+            </button>
           ))}
         </div>
 
@@ -155,11 +159,13 @@ export function PackBuilder({ label, tierTotalsMinor, colors }: { label: string;
                         className={cn(
                           "grid h-8 min-w-9 place-items-center rounded-full border border-line bg-surface px-2.5 text-[11px] font-extrabold transition-colors hover:border-ink",
                           active && "border-ink bg-ink text-white",
-                          "disabled:pointer-events-none disabled:bg-transparent disabled:text-[#b9b6b7] disabled:line-through",
+                          "disabled:pointer-events-none disabled:bg-transparent disabled:text-[#b9b6b7]",
+                          // Tachada solo si está agotada; sin color elegido, la talla únicamente espera.
+                          color && s.soldOut && "line-through",
                         )}
                       >
                         {s.sizeLabel}
-                        {s.soldOut ? <span className="sr-only"> (agotada)</span> : null}
+                        {color && s.soldOut ? <span className="sr-only"> (agotada)</span> : null}
                       </button>
                     );
                   })}
@@ -169,7 +175,7 @@ export function PackBuilder({ label, tierTotalsMinor, colors }: { label: string;
           })}
         </div>
         {sizeNotice ? <p role="status" className="rounded-xl border border-line p-3 text-xs text-muted">{sizeNotice}</p> : null}
-        <button type="button" disabled={!n} onClick={() => { setRows(rows.map(() => ({ color: null, variantId: null }))); setSizeNotice(null); }} className="self-end text-[11px] font-bold text-muted underline underline-offset-2 hover:text-ink disabled:opacity-35">Limpiar selección</button>
+        <button type="button" disabled={!n} onClick={() => { setRows(rows.map(() => EMPTY_PACK_ROW)); setSizeNotice(null); }} className="self-end text-[11px] font-bold text-muted underline underline-offset-2 hover:text-ink disabled:opacity-35">Limpiar selección</button>
 
         <div className="flex items-baseline justify-between border-t border-line pt-3.5">
           <span className="text-[11px] font-extrabold uppercase tracking-[0.03em] text-sale">{full > price ? `Ahorras ${formatPEN(full - price)}` : ""}</span>
@@ -179,7 +185,7 @@ export function PackBuilder({ label, tierTotalsMinor, colors }: { label: string;
           </div>
         </div>
         <Button block size="lg" disabled={!ready} onClick={addPack}>
-          {ready ? `Agregar pack al carrito · ${formatPEN(price)}` : multipleProducts ? "Elige prenda, color y talla" : "Elige color y talla"}
+          {ready ? `Agregar pack al carrito · ${formatPEN(price)}` : n === 1 ? "Elige la talla" : n ? "Elige la talla de cada prenda" : multipleProducts ? "Elige prenda, color y talla" : "Elige color y talla"}
         </Button>
         <p className="-mt-2 text-center text-[11px] text-muted">El descuento se confirma en tu carrito con los precios vigentes.</p>
       </div>

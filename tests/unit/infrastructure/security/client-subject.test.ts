@@ -11,6 +11,17 @@ describe("identidad de límites por plataforma", () => {
   });
 });
 
+describe("IPv6", () => {
+  it("agrupa por red /64 para que rotar direcciones no dé cupo nuevo", () => {
+    const subject = (ip: string) => rateLimitSubject(new Headers({ "x-forwarded-for": ip }), true);
+    expect(subject("2001:db8:1:2::1")).toBe("2001:db8:1:2::/64");
+    expect(subject("2001:0DB8:1:2:ffff:1:2:3")).toBe("2001:db8:1:2::/64");
+    expect(subject("2001:db8:1:3::1")).toBe("2001:db8:1:3::/64");
+    expect(subject("::1")).toBe("0:0:0:0::/64");
+    expect(subject("::ffff:203.0.113.5")).toBe("203.0.113.5");
+  });
+});
+
 describe("trustsProxyHeaders", () => {
   it("confía en Vercel o en un proxy declarado", async () => {
     const { trustsProxyHeaders } = await import("@/infrastructure/security/client-subject");

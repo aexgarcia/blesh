@@ -85,7 +85,7 @@ export async function submitWebRequest(deps: WebSalesDeps, input: WebRequestInpu
   const prior = await deps.store.transaction(({ sales }) => sales.findOrderByCreationKey(input.creationKey));
   if (!prior) {
     if (!(await guards.consumeRateLimit())) {
-      return { ok: false, code: "RATE_LIMITED", message: "Recibimos muchas solicitudes desde tu conexión. Espera unos minutos e inténtalo de nuevo." };
+      return { ok: false, code: "RATE_LIMITED", message: "Estamos recibiendo muchas solicitudes. Espera unos minutos e inténtalo de nuevo." };
     }
     const quoted = await quoteCart(
       deps,
